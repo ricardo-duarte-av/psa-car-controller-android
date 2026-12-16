@@ -21,6 +21,16 @@ val CHANGELOG: List<ChangelogVersion> = listOf(
         changes = emptyList(),
     ),
     ChangelogVersion(
+        version = "0.1.32",
+        date = "16/12/2026",
+        changes = listOf(
+            "In step with server 0.1.32. Remote commands work again after logging in anew: the " +
+                "server now hands its fresh remote token to PSA's MQTT connection.",
+            "The server's web page no longer freezes on a long trips list, and its consumption " +
+                "charts show rounded values with units.",
+        ),
+    ),
+    ChangelogVersion(
         version = "0.1.29",
         date = "25/09/2026",
         changes = listOf(
