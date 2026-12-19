@@ -8,12 +8,14 @@ data class NotificationSettings(
     val ignition: Boolean = true,
     val charging: Boolean = true,
     val chargingSessions: Boolean = true,
+    val psaLogin: Boolean = true,
 ) {
     fun allows(category: NotificationCategory): Boolean = when (category) {
         NotificationCategory.TRIPS -> trips
         NotificationCategory.IGNITION -> ignition
         NotificationCategory.CHARGING -> charging
         NotificationCategory.CHARGING_SESSIONS -> chargingSessions
+        NotificationCategory.PSA_LOGIN -> psaLogin
     }
 
     companion object {
@@ -29,6 +31,7 @@ enum class NotificationCategory(val channelId: String, val title: String, val de
     IGNITION("ignition", "Ignition", "The car was started or turned off"),
     CHARGING("charging", "Charging status", "Charging started, finished, stopped or failed; plugged in or unplugged"),
     CHARGING_SESSIONS("charging_sessions", "Charging sessions", "A charging session was recorded, with energy and cost"),
+    PSA_LOGIN("psa_login", "Server logged out of PSA", "The server's login to PSA expired: it can't read the car or send commands until it logs in again"),
 }
 
 /** Outcome of the most recent background check, shown in Settings. */

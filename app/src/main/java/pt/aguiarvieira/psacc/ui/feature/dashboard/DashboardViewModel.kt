@@ -26,6 +26,7 @@ import pt.aguiarvieira.psacc.domain.model.CarCommand
 import pt.aguiarvieira.psacc.domain.model.ChargeControlSettings
 import pt.aguiarvieira.psacc.domain.model.CommandOutcome
 import pt.aguiarvieira.psacc.domain.model.CommandState
+import pt.aguiarvieira.psacc.domain.model.PsaLogin
 import pt.aguiarvieira.psacc.domain.model.PsaccEvent
 import pt.aguiarvieira.psacc.domain.model.ServerCapabilities
 import pt.aguiarvieira.psacc.domain.model.key
@@ -63,6 +64,8 @@ data class DashboardUiState(
     val live: PsaccEvent.VehicleUpdate? = null,
     val savingChargeSettings: Boolean = false,
     val settings: ServerSettings = ServerSettings.Default,
+    /** The daemon's login to PSA; while it's broken no command can reach the car. */
+    val psaLogin: PsaLogin? = null,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -104,6 +107,14 @@ class DashboardViewModel @Inject constructor(
             repository.capabilities.collect { c -> _state.update { it.copy(capabilities = c) } }
         }
         viewModelScope.launch {
+            repository.psaLogin.collect { login ->
+                val wasBroken = _state.value.psaLogin?.broken == true
+                _state.update { it.copy(psaLogin = login) }
+                // logged in again: what the daemon reads from now on is worth showing straight away
+                if (wasBroken && login?.broken == false) vin()?.let { loadStatus(it, fromCache = false, showErrors = false) }
+            }
+        }
+        viewModelScope.launch {
             combine(repository.selectedVehicle, preferences.refusedCommands) { vehicle, refused ->
                 vehicle?.vin?.let { vin -> ALL_COMMANDS.filter { "$vin|${it.key()}" in refused }.toSet() }.orEmpty()
             }.collect { refused -> _state.update { it.copy(refusedCommands = refused) } }
@@ -115,7 +126,10 @@ class DashboardViewModel @Inject constructor(
     private fun loadAll(vin: String) {
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
-            launch { repository.refreshCapabilities() }
+            launch {
+                repository.refreshCapabilities()
+                repository.refreshPsaLogin()
+            }
             launch { loadStatus(vin, fromCache = true, showErrors = false) }
             launch {
                 repository.batterySoh(vin).onSuccess { soh -> _state.update { it.copy(batterySoh = soh) } }
@@ -175,6 +189,7 @@ class DashboardViewModel @Inject constructor(
             while (isActive) {
                 delay(AUTO_REFRESH_MS)
                 vin()?.let { loadStatus(it, fromCache = true, showErrors = false) }
+                repository.refreshPsaLogin()
             }
         }
     }
@@ -238,6 +253,9 @@ class DashboardViewModel @Inject constructor(
                 lastEventRefresh = System.currentTimeMillis()
                 vin?.let { loadStatus(it, fromCache = true, showErrors = false) }
             }
+
+            // The repository keeps the login state; collected above.
+            is PsaccEvent.LoginUpdate -> Unit
 
             is PsaccEvent.CommandUpdate -> {
                 val outcome = event.outcome

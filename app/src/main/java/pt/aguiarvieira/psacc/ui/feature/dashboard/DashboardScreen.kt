@@ -70,6 +70,7 @@ fun DashboardScreen(
                             status = s,
                             pending = state.pendingCommands,
                             unavailable = state.refusedCommands,
+                            loggedOut = state.psaLogin?.broken == true,
                             onCommand = viewModel::send,
                         )
                     }

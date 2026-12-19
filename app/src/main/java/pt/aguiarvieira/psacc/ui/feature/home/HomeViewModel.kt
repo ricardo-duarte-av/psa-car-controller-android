@@ -8,11 +8,13 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import pt.aguiarvieira.psacc.BuildConfig
 import pt.aguiarvieira.psacc.data.repository.VehicleRepository
 import pt.aguiarvieira.psacc.data.settings.AppPreferences
+import pt.aguiarvieira.psacc.domain.model.PsaLogin
 import pt.aguiarvieira.psacc.domain.model.ServerCapabilities
 import pt.aguiarvieira.psacc.domain.model.Vehicle
 import pt.aguiarvieira.psacc.ui.components.ContentState
@@ -88,6 +90,14 @@ class HomeViewModel @Inject constructor(
         UpdateBanner.of(update, capabilities.versionMatch(BuildConfig.VERSION_NAME), capabilities.serverVersion, dismissed)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    /** The daemon's login to PSA when it's broken, for the red banner; null when fine or unknown. */
+    val brokenPsaLogin: StateFlow<PsaLogin?> = repository.psaLogin
+        .map { login -> login?.takeIf { it.broken } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Where the banner's button goes: the daemon's page that logs it in again. */
+    fun psaLoginUrl(login: PsaLogin): String? = repository.psaLoginUrl(login)
+
     /** A flexible update offered by itself in this screen's life; Play's answer may come more than once. */
     private var promptedFlexible = false
 
@@ -134,6 +144,7 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch {
             // Units/currency are nice-to-have; a failure there must not block the app.
             launch { repository.refreshServerSettings() }
+            launch { repository.refreshPsaLogin() }
             repository.refreshVehicles()
                 .onSuccess { loadState.value = ContentState.Data(Unit) }
                 .onFailure { loadState.value = ContentState.Error(it.userMessage()) }

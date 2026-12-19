@@ -15,6 +15,8 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import pt.aguiarvieira.psacc.MainActivity
 import pt.aguiarvieira.psacc.R
 import pt.aguiarvieira.psacc.domain.model.ChargeStatus
+import pt.aguiarvieira.psacc.domain.model.PsaLogin
+import pt.aguiarvieira.psacc.domain.model.PsaLoginState
 import pt.aguiarvieira.psacc.domain.model.ServerSettings
 import pt.aguiarvieira.psacc.domain.model.Vehicle
 import pt.aguiarvieira.psacc.domain.model.VehicleStatus
@@ -69,6 +71,42 @@ class VehicleNotifier @Inject constructor(
                 manager.notify(notificationId(vehicle.vin, event), notification)
             }
         }
+    }
+
+    /** The daemon is logged out of PSA: one notification, replaced if the outage changes, cleared once fixed. */
+    fun postLogin(login: PsaLogin) {
+        if (!canPost()) return
+        val title = if (login.state == PsaLoginState.RemoteExpired) {
+            "The server's remote login to PSA expired"
+        } else {
+            "The server is logged out of PSA"
+        }
+        val text = if (login.state == PsaLoginState.RemoteExpired) {
+            "Commands can't reach the car until the OTP is set up again on the server."
+        } else {
+            "It can't read the car or send commands until it logs in again. Tap for the details."
+        }
+        val notification = NotificationCompat.Builder(context, NotificationCategory.PSA_LOGIN.channelId)
+            .setSmallIcon(R.drawable.ic_stat_car)
+            .setColor(ContextCompat.getColor(context, R.color.ic_launcher_background))
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(listOfNotNull(text, login.reason).joinToString("\n")))
+            .setContentIntent(openTabIntent(NotificationCategory.PSA_LOGIN))
+            .setAutoCancel(true)
+            .setCategory(NotificationCompat.CATEGORY_ERROR)
+            .apply { login.since?.let { setWhen(it.toEpochMilli()).setShowWhen(true) } }
+            .build()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            NotificationManagerCompat.from(context).notify(LOGIN_NOTIFICATION_ID, notification)
+        }
+    }
+
+    fun cancelLogin() {
+        NotificationManagerCompat.from(context).cancel(LOGIN_NOTIFICATION_ID)
     }
 
     private data class Content(val title: String, val text: String, val whenMillis: Long? = null)
@@ -184,7 +222,8 @@ class VehicleNotifier @Inject constructor(
         val tab = when (category) {
             NotificationCategory.TRIPS -> MainActivity.TAB_TRIPS
             NotificationCategory.CHARGING_SESSIONS -> MainActivity.TAB_CHARGING
-            NotificationCategory.IGNITION, NotificationCategory.CHARGING -> MainActivity.TAB_CAR
+            NotificationCategory.IGNITION, NotificationCategory.CHARGING, NotificationCategory.PSA_LOGIN ->
+                MainActivity.TAB_CAR
         }
         val intent = Intent(context, MainActivity::class.java)
             .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
@@ -195,5 +234,9 @@ class VehicleNotifier @Inject constructor(
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
+    }
+
+    private companion object {
+        val LOGIN_NOTIFICATION_ID = "psa_login".hashCode()
     }
 }

@@ -11,6 +11,7 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.contentOrNull
 import pt.aguiarvieira.psacc.data.network.PsaccException
 import pt.aguiarvieira.psacc.data.network.SseFrame
+import pt.aguiarvieira.psacc.data.network.dto.AuthDto
 import pt.aguiarvieira.psacc.data.network.dto.ChargingSessionDto
 import pt.aguiarvieira.psacc.data.network.dto.MaintenanceDto
 import pt.aguiarvieira.psacc.data.network.dto.PositionDto
@@ -36,6 +37,8 @@ import pt.aguiarvieira.psacc.domain.model.FuelEnergy
 import pt.aguiarvieira.psacc.domain.model.LatLng
 import pt.aguiarvieira.psacc.domain.model.Maintenance
 import pt.aguiarvieira.psacc.domain.model.Preconditioning
+import pt.aguiarvieira.psacc.domain.model.PsaLogin
+import pt.aguiarvieira.psacc.domain.model.PsaLoginState
 import pt.aguiarvieira.psacc.domain.model.ServerSettings
 import pt.aguiarvieira.psacc.domain.model.Trip
 import pt.aguiarvieira.psacc.domain.model.Vehicle
@@ -368,6 +371,18 @@ internal fun SseFrame.toEvent(json: Json): PsaccEvent? = runCatching {
             PsaccEvent.CommandUpdate(json.decodeFromJsonElement(CommandResultDto.serializer(), payload).toDomain())
         }
 
+        "auth" -> {
+            val payload = data["data"] ?: return null
+            PsaccEvent.LoginUpdate(json.decodeFromJsonElement(AuthDto.serializer(), payload).toDomain())
+        }
+
         else -> null
     }
 }.getOrNull()
+
+internal fun AuthDto.toDomain() = PsaLogin(
+    state = PsaLoginState.of(state),
+    reason = reason,
+    since = PsaccTime.parseInstant(since),
+    loginPath = loginPath,
+)

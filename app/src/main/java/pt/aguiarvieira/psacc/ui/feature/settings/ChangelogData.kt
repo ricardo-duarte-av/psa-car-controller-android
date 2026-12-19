@@ -21,6 +21,20 @@ val CHANGELOG: List<ChangelogVersion> = listOf(
         changes = emptyList(),
     ),
     ChangelogVersion(
+        version = "0.1.34",
+        date = "19/12/2026",
+        changes = listOf(
+            "When your server loses its login to PSA, every tab shows it in red, since when, with a " +
+                "button that opens the server's login page. Remote controls are switched off until " +
+                "it's fixed, and the car's data is refreshed as soon as it is.",
+            "With background checks on, a \"Server logged out of PSA\" notification tells you once " +
+                "per outage, and goes away once the server is logged in again. It can be muted in " +
+                "Settings → Notifications.",
+            "Needs server 0.1.34, which also keeps showing the car's last known status meanwhile " +
+                "instead of wiping it.",
+        ),
+    ),
+    ChangelogVersion(
         version = "0.1.33",
         date = "19/12/2026",
         changes = listOf(

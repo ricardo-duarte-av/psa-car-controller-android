@@ -64,9 +64,11 @@ fun ControlsSection(
     onCommand: (CarCommand) -> Unit,
     modifier: Modifier = Modifier,
     unavailable: Set<CarCommand> = emptySet(),
+    /** The daemon's login to PSA is broken: no command can reach the car until it's fixed. */
+    loggedOut: Boolean = false,
 ) {
     // PSA refused these for this car (no service key): shown, but disabled and labelled.
-    fun refused(command: CarCommand) = unavailable.any { it::class == command::class }
+    fun refused(command: CarCommand) = loggedOut || unavailable.any { it::class == command::class }
 
     // A car that never reports a door state doesn't take remote locking either, so the control is
     // disabled before the first attempt rather than after PSA refuses it.
@@ -76,6 +78,13 @@ fun ControlsSection(
     val lockRefused = refused(CarCommand.Lock(true)) || doorsUnreported
 
     Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (loggedOut) {
+            Text(
+                text = "Remote controls are off while the server is logged out of PSA.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
         // Connected button group: the two lock states read as a single segmented control.
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -112,7 +121,7 @@ fun ControlsSection(
             }
         }
 
-        if (lockRefused) {
+        if (lockRefused && !loggedOut) {
             Text(
                 text = if (doorsUnreported) {
                     "Your car doesn't report its doors to PSA, so they can't be locked from here."

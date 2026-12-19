@@ -7,6 +7,7 @@ import kotlinx.coroutines.sync.withLock
 import pt.aguiarvieira.psacc.data.auth.ConnectionRepository
 import pt.aguiarvieira.psacc.data.repository.VehicleRepository
 import pt.aguiarvieira.psacc.data.settings.AppPreferences
+import pt.aguiarvieira.psacc.domain.model.PsaLogin
 import pt.aguiarvieira.psacc.domain.model.PsaccEvent
 import pt.aguiarvieira.psacc.domain.model.VehicleStatus
 import pt.aguiarvieira.psacc.domain.model.withLiveBattery
@@ -47,6 +48,8 @@ class BackgroundChecker @Inject constructor(
         val serverSettings = repository.refreshServerSettings().getOrElse { repository.serverSettings.value }
         // Needed for the live battery reading and per-vehicle trips; a worker process hasn't probed yet.
         repository.refreshCapabilities()
+        val login = repository.refreshPsaLogin()
+        checkPsaLogin(login, settings)
         val previous = watchStore.load()
         val updated = previous.toMutableMap()
         val errors = mutableListOf<String>()
@@ -76,7 +79,29 @@ class BackgroundChecker @Inject constructor(
         }
 
         watchStore.save(updated)
+        if (login?.broken == true) errors.add(0, "The server is logged out of PSA")
         preferences.recordCheck(System.currentTimeMillis(), errors.distinct().firstOrNull())
+    }
+
+    /** Tells once per outage that the daemon lost its PSA login, and takes it back once it's fixed. */
+    private suspend fun checkPsaLogin(login: PsaLogin?, settings: NotificationSettings) {
+        when {
+            login == null -> Unit // the server doesn't say, or couldn't be asked: nothing changes
+            login.broken -> {
+                if (settings.allows(NotificationCategory.PSA_LOGIN) &&
+                    preferences.notifiedLoginOutage.first() != login.outageKey
+                ) {
+                    notifier.postLogin(login)
+                    preferences.setNotifiedLoginOutage(login.outageKey)
+                }
+            }
+            else -> {
+                if (preferences.notifiedLoginOutage.first() != null) {
+                    notifier.cancelLogin()
+                    preferences.setNotifiedLoginOutage(null)
+                }
+            }
+        }
     }
 
     /**

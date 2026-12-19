@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.ElectricBolt
@@ -46,6 +47,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -54,7 +56,10 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import pt.aguiarvieira.psacc.BuildConfig
+import pt.aguiarvieira.psacc.domain.model.PsaLogin
+import pt.aguiarvieira.psacc.domain.model.PsaLoginState
 import pt.aguiarvieira.psacc.domain.model.Vehicle
+import pt.aguiarvieira.psacc.util.Formatters
 import pt.aguiarvieira.psacc.ui.components.ContentState
 import pt.aguiarvieira.psacc.ui.components.ErrorState
 import pt.aguiarvieira.psacc.ui.components.FullScreenLoading
@@ -78,6 +83,7 @@ fun HomeShell(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val banner by viewModel.banner.collectAsStateWithLifecycle()
+    val brokenLogin by viewModel.brokenPsaLogin.collectAsStateWithLifecycle()
     var selectedTab by rememberSaveable { mutableStateOf(HomeTab.CAR) }
     // Tab names match MainActivity.TAB_* (the extras notifications carry).
     LaunchedEffect(requestedTab) {
@@ -127,6 +133,9 @@ fun HomeShell(
                     .fillMaxSize()
                     .padding(padding),
             ) {
+                brokenLogin?.let { login ->
+                    PsaLoginBannerCard(login = login, loginUrl = viewModel.psaLoginUrl(login))
+                }
                 banner?.let {
                     UpdateBannerCard(
                         banner = it,
@@ -164,6 +173,46 @@ fun HomeShell(
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+/** The daemon lost its login to PSA: say so loudly, and open the page that fixes it. */
+@Composable
+private fun PsaLoginBannerCard(login: PsaLogin, loginUrl: String?) {
+    val uriHandler = LocalUriHandler.current
+    val title = when (login.state) {
+        PsaLoginState.RemoteExpired -> "The server's remote login to PSA has expired"
+        else -> "The server is logged out of PSA"
+    }
+    val consequence = when (login.state) {
+        PsaLoginState.RemoteExpired -> "Remote commands can't reach the car until it's set up again."
+        else -> "Nothing new is read from the car, and commands can't be sent, until it logs in again."
+    }
+    val since = login.since?.let { "Since ${Formatters.dateTime(it)}. " }.orEmpty()
+    Surface(
+        color = MaterialTheme.colorScheme.errorContainer,
+        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        shape = MaterialTheme.shapes.large,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+    ) {
+        Row(
+            Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Filled.LinkOff, contentDescription = null)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleSmall)
+                Text("$since$consequence", style = MaterialTheme.typography.bodyMedium)
+            }
+            if (loginUrl != null) {
+                TextButton(onClick = { uriHandler.openUri(loginUrl) }) {
+                    Text(if (login.state == PsaLoginState.RemoteExpired) "Set up" else "Log in")
                 }
             }
         }

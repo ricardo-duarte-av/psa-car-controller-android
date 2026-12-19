@@ -4,6 +4,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -24,6 +25,7 @@ import pt.aguiarvieira.psacc.data.auth.ConnectionRepository
 import pt.aguiarvieira.psacc.data.network.EventSourceClient
 import pt.aguiarvieira.psacc.data.network.PsaccClient
 import pt.aguiarvieira.psacc.data.network.PsaccException
+import pt.aguiarvieira.psacc.data.network.dto.AuthDto
 import pt.aguiarvieira.psacc.data.network.dto.ChargingSessionDto
 import pt.aguiarvieira.psacc.data.network.dto.MaintenanceDto
 import pt.aguiarvieira.psacc.data.network.dto.PicturesDto
@@ -40,6 +42,7 @@ import pt.aguiarvieira.psacc.domain.model.ChargeControlSettings
 import pt.aguiarvieira.psacc.domain.model.ChargingSession
 import pt.aguiarvieira.psacc.domain.model.ChargingSessionEdit
 import pt.aguiarvieira.psacc.domain.model.CommandOutcome
+import pt.aguiarvieira.psacc.domain.model.PsaLogin
 import pt.aguiarvieira.psacc.domain.model.PsaccEvent
 import pt.aguiarvieira.psacc.domain.model.ServerCapabilities
 import pt.aguiarvieira.psacc.domain.model.HourMinute
@@ -81,6 +84,7 @@ class VehicleRepositoryImpl @Inject constructor(
 
     override fun clear() {
         _capabilities.value = ServerCapabilities.Basic
+        _psaLogin.value = null
         _vehicles.value = emptyList()
         _serverSettings.value = ServerSettings.Default
     }
@@ -173,6 +177,34 @@ class VehicleRepositoryImpl @Inject constructor(
     override fun events(): Flow<PsaccEvent> = eventSourceClient
         .events(connection.config.value ?: throw PsaccException.NotConfigured())
         .mapNotNull { frame -> frame.toEvent(json) }
+        .onEach { if (it is PsaccEvent.LoginUpdate) _psaLogin.value = it.login }
+
+    private val _psaLogin = MutableStateFlow<PsaLogin?>(null)
+    override val psaLogin: StateFlow<PsaLogin?> = _psaLogin.asStateFlow()
+
+    override suspend fun refreshPsaLogin(): PsaLogin? {
+        // Only the fork answers /auth (0.1.34 on); stock PSACC would just 404 every time.
+        if (!_capabilities.value.probed) refreshCapabilities()
+        if (!_capabilities.value.commandResults) return null
+        return try {
+            client.get(config(), AuthDto.serializer(), listOf("auth")).toDomain().also { _psaLogin.value = it }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: PsaccException.Http) {
+            // A fork older than 0.1.34 doesn't tell: nothing known rather than a stale answer.
+            if (e.code == 404) _psaLogin.value = null
+            _psaLogin.value
+        } catch (e: Exception) {
+            // Unreachable now: the last answer still stands.
+            _psaLogin.value
+        }
+    }
+
+    override fun psaLoginUrl(login: PsaLogin): String? {
+        val path = login.loginPath ?: return null
+        val base = connection.config.value?.baseUrl ?: return null
+        return base.trimEnd('/') + "/" + path.trimStart('/')
+    }
 
     override suspend fun lastVehicleUpdate(vin: String): PsaccEvent.VehicleUpdate? {
         if (!_capabilities.value.events) return null

@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.StateFlow
 import pt.aguiarvieira.psacc.domain.model.CarCommand
 import pt.aguiarvieira.psacc.domain.model.CommandOutcome
 import pt.aguiarvieira.psacc.domain.model.CommandState
+import pt.aguiarvieira.psacc.domain.model.PsaLogin
 import pt.aguiarvieira.psacc.domain.model.PsaccEvent
 import pt.aguiarvieira.psacc.domain.model.ServerCapabilities
 import pt.aguiarvieira.psacc.domain.model.ChargeControlSettings
@@ -63,6 +64,18 @@ interface VehicleRepository {
     val capabilities: StateFlow<ServerCapabilities>
 
     suspend fun refreshCapabilities(): ServerCapabilities
+
+    /**
+     * The daemon's own login to PSA (fork 0.1.34 on): null until known, and on servers that don't
+     * say. Kept current by [refreshPsaLogin] and by the `auth` events of [events].
+     */
+    val psaLogin: StateFlow<PsaLogin?>
+
+    /** Asks the daemon whether it's still logged in to PSA; null when it can't tell (older server, offline). */
+    suspend fun refreshPsaLogin(): PsaLogin?
+
+    /** The daemon's page that fixes [login], to open in a browser; null when there's none. */
+    fun psaLoginUrl(login: PsaLogin): String?
 
     /** Live events from the daemon's stream. Fails when the connection drops; callers retry. */
     fun events(): Flow<PsaccEvent>

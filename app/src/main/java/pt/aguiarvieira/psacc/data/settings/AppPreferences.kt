@@ -74,6 +74,7 @@ class AppPreferences @Inject constructor(
             ignition = p[categoryKey(NotificationCategory.IGNITION)] ?: defaults.ignition,
             charging = p[categoryKey(NotificationCategory.CHARGING)] ?: defaults.charging,
             chargingSessions = p[categoryKey(NotificationCategory.CHARGING_SESSIONS)] ?: defaults.chargingSessions,
+            psaLogin = p[categoryKey(NotificationCategory.PSA_LOGIN)] ?: defaults.psaLogin,
         )
     }.distinctUntilChanged()
 
@@ -107,6 +108,13 @@ class AppPreferences @Inject constructor(
         }
     }
 
+    /** The PSA login outage last notified ([pt.aguiarvieira.psacc.domain.model.PsaLogin.outageKey]), so it's told once. */
+    val notifiedLoginOutage: Flow<String?> = context.dataStore.data.map { it[KEY_LOGIN_OUTAGE_NOTIFIED] }
+
+    suspend fun setNotifiedLoginOutage(key: String?) {
+        context.dataStore.edit { if (key == null) it.remove(KEY_LOGIN_OUTAGE_NOTIFIED) else it[KEY_LOGIN_OUTAGE_NOTIFIED] = key }
+    }
+
     /** The Play update last offered without asking (a flexible one is offered once per version). */
     val updatePromptedVersionCode: Flow<Int?> = context.dataStore.data.map { it[KEY_UPDATE_PROMPTED] }
 
@@ -123,6 +131,7 @@ class AppPreferences @Inject constructor(
 
     private companion object {
         val KEY_UPDATE_PROMPTED = intPreferencesKey("update_prompted_version_code")
+        val KEY_LOGIN_OUTAGE_NOTIFIED = stringPreferencesKey("login_outage_notified")
         val KEY_SERVER_NOTICE_DISMISSED = stringPreferencesKey("server_notice_dismissed")
         val KEY_SELECTED_VIN = stringPreferencesKey("selected_vin")
         val KEY_FUEL_PRICE = doublePreferencesKey("fuel_price_per_litre")

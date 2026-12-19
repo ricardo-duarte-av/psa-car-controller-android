@@ -118,6 +118,9 @@ sealed interface PsaccEvent {
      * re-reads the status rather than trusting the payload, whose shape varies per trigger.
      */
     data class MonitorUpdate(val vin: String?, val label: String?, val at: Instant?) : PsaccEvent
+
+    /** The daemon's login to PSA changed (fork 0.1.34 on); replayed to every new subscriber. */
+    data class LoginUpdate(val login: PsaLogin) : PsaccEvent
 }
 
 /** Matches the `action` the daemon reports (its MQTT topic) back to the command that caused it. */

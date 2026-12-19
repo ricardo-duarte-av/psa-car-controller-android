@@ -97,6 +97,7 @@ class SettingsViewModel @Inject constructor(
             // A different server may have different cars/history: start the watch from scratch.
             watchStore.clear()
             preferences.clearLastCheck()
+            preferences.setNotifiedLoginOutage(null)
             repository.clear()
             connection.disconnect()
         }
