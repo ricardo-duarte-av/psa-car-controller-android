@@ -21,6 +21,14 @@ val CHANGELOG: List<ChangelogVersion> = listOf(
         changes = emptyList(),
     ),
     ChangelogVersion(
+        version = "0.1.33",
+        date = "19/12/2026",
+        changes = listOf(
+            "In step with server 0.1.33. Logging the server in to PSA works again while PSA's old " +
+                "login service is down: the server reuses the account id it already knows.",
+        ),
+    ),
+    ChangelogVersion(
         version = "0.1.32",
         date = "16/12/2026",
         changes = listOf(
